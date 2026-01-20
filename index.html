@@ -1,0 +1,481 @@
+<!doctype html>
+<html lang="el">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Κοινόχρηστα Αντλίας Θερμότητας (Ωρομετρητές)</title>
+  <style>
+    :root { --bg:#0b0c10; --card:#14161d; --text:#e8eaf0; --muted:#a9afc3; --line:#242838; --accent:#6ee7ff; }
+    body { margin:0; font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial; background:linear-gradient(180deg,#0b0c10,#0d1020); color:var(--text); }
+    .wrap { max-width: 1100px; margin: 28px auto; padding: 0 14px; }
+    h1 { font-size: 20px; margin: 0 0 10px; }
+    .sub { color: var(--muted); margin: 0 0 18px; font-size: 13px; line-height:1.4; }
+    .grid { display:grid; grid-template-columns: 1fr; gap: 12px; }
+    .card { background: rgba(20,22,29,.92); border:1px solid var(--line); border-radius: 16px; padding: 14px; box-shadow: 0 10px 30px rgba(0,0,0,.25); }
+    .row { display:flex; flex-wrap: wrap; gap: 10px; align-items: end; }
+    label { display:block; font-size: 12px; color: var(--muted); margin: 0 0 6px; }
+    input, select, button, textarea {
+      background:#0f1220; border:1px solid var(--line); color:var(--text);
+      padding: 10px 10px; border-radius: 12px; outline:none;
+    }
+    input:focus, select:focus, textarea:focus { border-color: rgba(110,231,255,.7); box-shadow: 0 0 0 3px rgba(110,231,255,.15); }
+    button { cursor:pointer; }
+    button.primary { border-color: rgba(110,231,255,.6); background: rgba(110,231,255,.12); }
+    button.danger { border-color: rgba(255,110,110,.6); background: rgba(255,110,110,.10); }
+    button.ghost { background: transparent; }
+    .field { min-width: 170px; flex: 1; }
+    .field.small { min-width: 130px; flex: 0 0 auto; }
+    .field.wide { min-width: 260px; }
+    .divider { height:1px; background: var(--line); margin: 12px 0; }
+    table { width:100%; border-collapse: collapse; overflow:hidden; border-radius: 14px; }
+    th, td { padding: 10px; border-bottom:1px solid var(--line); vertical-align: middle; }
+    th { text-align:left; font-size: 12px; color: var(--muted); background: rgba(255,255,255,.02); }
+    td input { width: 100%; box-sizing: border-box; }
+    .right { text-align:right; }
+    .pill { display:inline-block; padding: 4px 8px; border-radius: 999px; border:1px solid var(--line); color: var(--muted); font-size: 12px; }
+    .ok { color: #b9fbc0; }
+    .warn { color: #ffd6a5; }
+    .note { font-size: 12px; color: var(--muted); line-height:1.4; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace; }
+    @media (min-width: 900px) {
+      .grid { grid-template-columns: 1.15fr .85fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>Πρόγραμμα Κοινοχρήστων Αντλίας Θερμότητας (με ωρομετρητές)</h1>
+    <p class="sub">
+      Βάζεις ανά όροφο <b>προηγούμενη</b> και <b>τρέχουσα</b> μέτρηση ωρομέτρου. Το σύστημα υπολογίζει τις ώρες ανά μήνα και μοιράζει το κόστος.
+      Προαιρετικά, ορίζεις <b>πάγιο %</b> που μοιράζεται ισόποσα σε όλους και το υπόλοιπο με βάση τις ώρες.
+    </p>
+
+    <div class="grid">
+      <div class="card">
+        <div class="row">
+          <div class="field wide">
+            <label>Μήνας / Περίοδος (ελεύθερο κείμενο)</label>
+            <input id="period" placeholder="π.χ. Ιανουάριος 2026" />
+          </div>
+
+          <div class="field">
+            <label>Συνολικό Κόστος Μήνα (€)</label>
+            <input id="totalCost" type="number" step="0.01" min="0" placeholder="π.χ. 420.50" />
+          </div>
+
+          <div class="field">
+            <label>Πάγιο (% ισόποσα)</label>
+            <input id="fixedPct" type="number" step="0.1" min="0" max="100" placeholder="π.χ. 20" />
+          </div>
+
+          <div class="field small">
+            <label>Στρογγυλοποίηση</label>
+            <select id="roundTo">
+              <option value="2">2 δεκαδικά</option>
+              <option value="0">Ακέραιο</option>
+              <option value="1">1 δεκαδικό</option>
+              <option value="3">3 δεκαδικά</option>
+            </select>
+          </div>
+
+          <div class="field small">
+            <button class="primary" id="calcBtn" style="width:100%;">Υπολογισμός</button>
+          </div>
+        </div>
+
+        <div class="divider"></div>
+
+        <div class="row" style="justify-content: space-between; align-items:center;">
+          <div class="note">
+            <span class="pill">Tip</span>
+            Αν κάποιος όροφος <b>δεν έχει κατανάλωση</b>, βάλε ίδια προηγούμενη/τρέχουσα (ώρες = 0).
+          </div>
+          <div class="row" style="gap:8px;">
+            <button class="ghost" id="addFloorBtn">+ Προσθήκη ορόφου</button>
+            <button class="ghost" id="saveBtn">Αποθήκευση</button>
+            <button class="ghost" id="exportBtn">Εξαγωγή CSV</button>
+            <button class="danger" id="resetBtn">Καθαρισμός</button>
+          </div>
+        </div>
+
+        <div style="margin-top:10px; overflow:auto;">
+          <table id="floorsTable">
+            <thead>
+              <tr>
+                <th style="width:22%;">Όροφος / Διαμέρισμα</th>
+                <th style="width:18%;">Προηγ. μέτρηση</th>
+                <th style="width:18%;">Τρέχ. μέτρηση</th>
+                <th style="width:14%;" class="right">Ώρες</th>
+                <th style="width:14%;" class="right">Μερίδιο %</th>
+                <th style="width:14%;" class="right">Πληρωμή (€)</th>
+                <th style="width:1%;"></th>
+              </tr>
+            </thead>
+            <tbody id="floorsBody"></tbody>
+            <tfoot>
+              <tr>
+                <th colspan="3" class="right">Σύνολα</th>
+                <th class="right mono" id="sumHours">0</th>
+                <th class="right mono" id="sumPct">0%</th>
+                <th class="right mono" id="sumPay">0.00</th>
+                <th></th>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+
+        <div class="divider"></div>
+
+        <div class="note">
+          <b>Πώς βγαίνει ο λογαριασμός:</b><br/>
+          Πάγιο ποσό = (Πάγιο %) × (Σύνολο κόστους) και μοιράζεται ισόποσα.<br/>
+          Μεταβλητό ποσό = υπόλοιπο και μοιράζεται αναλογικά με τις ώρες χρήσης (διαφορά ωρομέτρων).<br/>
+          Αν όλες οι ώρες είναι 0, τότε μοιράζει <i>όλο</i> το κόστος ισόποσα.
+        </div>
+      </div>
+
+      <div class="card">
+        <h2 style="font-size:16px; margin: 0 0 10px;">Σύνοψη</h2>
+        <div class="row">
+          <div class="field">
+            <label>Κατάσταση</label>
+            <div id="status" class="pill warn">Δεν έχει γίνει υπολογισμός</div>
+          </div>
+          <div class="field">
+            <label>Πάγιο ποσό (€)</label>
+            <div class="mono" id="fixedAmount">0.00</div>
+          </div>
+          <div class="field">
+            <label>Μεταβλητό ποσό (€)</label>
+            <div class="mono" id="variableAmount">0.00</div>
+          </div>
+        </div>
+
+        <div class="divider"></div>
+
+        <label>Σημειώσεις (προαιρετικό)</label>
+        <textarea id="notes" rows="6" style="width:100%; box-sizing:border-box;" placeholder="π.χ. Περιλαμβάνει και service / καθαρισμό φίλτρων..."></textarea>
+
+        <div class="divider"></div>
+
+        <div class="note">
+          <b>Γρήγορη χρήση:</b><br/>
+          1) Γράφεις μήνα και συνολικό κόστος.<br/>
+          2) Συμπληρώνεις μετρήσεις ωρομετρητών.<br/>
+          3) Πατάς <b>Υπολογισμός</b>.<br/>
+          4) Αν θες, <b>Εξαγωγή CSV</b> για να το στείλεις.
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const STORAGE_KEY = "koinoxrista_antlia_v1";
+
+    const els = {
+      period: document.getElementById("period"),
+      totalCost: document.getElementById("totalCost"),
+      fixedPct: document.getElementById("fixedPct"),
+      roundTo: document.getElementById("roundTo"),
+      notes: document.getElementById("notes"),
+      floorsBody: document.getElementById("floorsBody"),
+      sumHours: document.getElementById("sumHours"),
+      sumPct: document.getElementById("sumPct"),
+      sumPay: document.getElementById("sumPay"),
+      fixedAmount: document.getElementById("fixedAmount"),
+      variableAmount: document.getElementById("variableAmount"),
+      status: document.getElementById("status"),
+      calcBtn: document.getElementById("calcBtn"),
+      addFloorBtn: document.getElementById("addFloorBtn"),
+      saveBtn: document.getElementById("saveBtn"),
+      exportBtn: document.getElementById("exportBtn"),
+      resetBtn: document.getElementById("resetBtn"),
+    };
+
+    function toNum(v) {
+      if (v === null || v === undefined) return 0;
+      const s = String(v).trim().replace(",", ".");
+      const n = Number(s);
+      return Number.isFinite(n) ? n : 0;
+    }
+
+    function fmt(n, decimals=2) {
+      const x = Number.isFinite(n) ? n : 0;
+      return x.toFixed(decimals);
+    }
+
+    function makeRow(data = {}) {
+      const tr = document.createElement("tr");
+
+      tr.innerHTML = `
+        <td><input class="name" placeholder="π.χ. 1ος / Α1" value="${escapeHtml(data.name ?? "")}"></td>
+        <td><input class="prev" type="number" step="0.01" placeholder="0" value="${data.prev ?? ""}"></td>
+        <td><input class="curr" type="number" step="0.01" placeholder="0" value="${data.curr ?? ""}"></td>
+        <td class="right mono hours">0</td>
+        <td class="right mono pct">0%</td>
+        <td class="right mono pay">0.00</td>
+        <td class="right"><button class="danger del" title="Διαγραφή">✕</button></td>
+      `;
+
+      tr.querySelector(".del").addEventListener("click", () => {
+        tr.remove();
+        setStatus("Αφαιρέθηκε όροφος — πάτα Υπολογισμός", "warn");
+        saveToStorage();
+      });
+
+      // Auto-calc hint status when editing
+      tr.querySelectorAll("input").forEach(inp => {
+        inp.addEventListener("input", () => {
+          setStatus("Έγινε αλλαγή — πάτα Υπολογισμός", "warn");
+          saveToStorage();
+        });
+      });
+
+      return tr;
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;")
+        .replaceAll('"', "&quot;")
+        .replaceAll("'", "&#039;");
+    }
+
+    function getRows() {
+      return Array.from(els.floorsBody.querySelectorAll("tr"));
+    }
+
+    function setStatus(text, kind) {
+      els.status.textContent = text;
+      els.status.classList.remove("ok", "warn");
+      els.status.classList.add(kind === "ok" ? "ok" : "warn");
+    }
+
+    function calculate() {
+      const totalCost = toNum(els.totalCost.value);
+      const fixedPct = Math.min(100, Math.max(0, toNum(els.fixedPct.value)));
+      const decimals = parseInt(els.roundTo.value, 10);
+
+      const rows = getRows();
+      const items = rows.map(tr => {
+        const name = tr.querySelector(".name").value.trim() || "—";
+        const prev = toNum(tr.querySelector(".prev").value);
+        const curr = toNum(tr.querySelector(".curr").value);
+        const hours = Math.max(0, curr - prev); // αν θες να επιτρέπεις αρνητικό, αφαίρεσε το Math.max
+        return { tr, name, prev, curr, hours };
+      });
+
+      const sumHours = items.reduce((a, x) => a + x.hours, 0);
+      const n = Math.max(1, items.length);
+
+      let fixedAmount = (fixedPct / 100) * totalCost;
+      let variableAmount = totalCost - fixedAmount;
+
+      // Αν όλες οι ώρες είναι 0, κάνε όλο το ποσό ισόποσα
+      const useHours = sumHours > 0;
+
+      if (!useHours) {
+        fixedAmount = totalCost;
+        variableAmount = 0;
+      }
+
+      const fixedPerFloor = fixedAmount / n;
+
+      // υπολογισμοί
+      let sumPay = 0;
+      let sumPct = 0;
+
+      items.forEach(x => {
+        const varShare = useHours ? (x.hours / sumHours) * variableAmount : 0;
+        const pay = fixedPerFloor + varShare;
+
+        // Μερίδιο % πάνω στο σύνολο (μετά τη στρογγυλοποίηση μπορεί να μην βγει 100.00 ακριβώς)
+        const pct = totalCost > 0 ? (pay / totalCost) * 100 : 0;
+
+        x.tr.querySelector(".hours").textContent = fmt(x.hours, 2);
+        x.tr.querySelector(".pay").textContent = fmt(pay, decimals);
+        x.tr.querySelector(".pct").textContent = fmt(pct, 2) + "%";
+
+        sumPay += pay;
+        sumPct += pct;
+      });
+
+      // totals
+      els.sumHours.textContent = fmt(sumHours, 2);
+      els.sumPay.textContent = fmt(sumPay, decimals);
+      els.sumPct.textContent = fmt(sumPct, 2) + "%";
+
+      els.fixedAmount.textContent = fmt(fixedAmount, decimals);
+      els.variableAmount.textContent = fmt(variableAmount, decimals);
+
+      setStatus("Υπολογισμός ολοκληρώθηκε", "ok");
+      saveToStorage();
+    }
+
+    function serialize() {
+      const rows = getRows().map(tr => ({
+        name: tr.querySelector(".name").value,
+        prev: tr.querySelector(".prev").value,
+        curr: tr.querySelector(".curr").value
+      }));
+
+      return {
+        period: els.period.value,
+        totalCost: els.totalCost.value,
+        fixedPct: els.fixedPct.value,
+        roundTo: els.roundTo.value,
+        notes: els.notes.value,
+        rows
+      };
+    }
+
+    function loadFromStorage() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return false;
+        const data = JSON.parse(raw);
+
+        els.period.value = data.period ?? "";
+        els.totalCost.value = data.totalCost ?? "";
+        els.fixedPct.value = data.fixedPct ?? "";
+        els.roundTo.value = data.roundTo ?? "2";
+        els.notes.value = data.notes ?? "";
+
+        els.floorsBody.innerHTML = "";
+        (data.rows ?? []).forEach(r => els.floorsBody.appendChild(makeRow(r)));
+
+        if ((data.rows ?? []).length === 0) seedDefaults();
+        setStatus("Φορτώθηκαν αποθηκευμένα δεδομένα — πάτα Υπολογισμός", "warn");
+        return true;
+      } catch {
+        return false;
+      }
+    }
+
+    function saveToStorage() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(serialize()));
+    }
+
+    function resetAll() {
+      localStorage.removeItem(STORAGE_KEY);
+      els.period.value = "";
+      els.totalCost.value = "";
+      els.fixedPct.value = "";
+      els.roundTo.value = "2";
+      els.notes.value = "";
+      els.floorsBody.innerHTML = "";
+      seedDefaults();
+      els.sumHours.textContent = "0";
+      els.sumPct.textContent = "0%";
+      els.sumPay.textContent = "0.00";
+      els.fixedAmount.textContent = "0.00";
+      els.variableAmount.textContent = "0.00";
+      setStatus("Καθαρίστηκαν όλα", "warn");
+    }
+
+    function seedDefaults() {
+      // Ενδεικτικά 4 εγγραφές — άλλαξέ τες όπως θες
+      const defaults = [
+        { name: "Ισόγειο", prev: "", curr: "" },
+        { name: "1ος", prev: "", curr: "" },
+        { name: "2ος", prev: "", curr: "" },
+        { name: "3ος", prev: "", curr: "" },
+      ];
+      defaults.forEach(d => els.floorsBody.appendChild(makeRow(d)));
+    }
+
+    function exportCSV() {
+      const decimals = parseInt(els.roundTo.value, 10);
+      const totalCost = toNum(els.totalCost.value);
+
+      const rows = getRows().map(tr => {
+        const name = (tr.querySelector(".name").value || "").replaceAll('"','""');
+        const prev = toNum(tr.querySelector(".prev").value);
+        const curr = toNum(tr.querySelector(".curr").value);
+        const hours = tr.querySelector(".hours").textContent;
+        const pct = tr.querySelector(".pct").textContent;
+        const pay = tr.querySelector(".pay").textContent;
+        return { name, prev, curr, hours, pct, pay };
+      });
+
+      const header = [
+        "Περίοδος",
+        "Συνολικό Κόστος (€)",
+        "Όροφος",
+        "Προηγ. μέτρηση",
+        "Τρέχ. μέτρηση",
+        "Ώρες",
+        "Μερίδιο %",
+        "Πληρωμή (€)"
+      ];
+
+      const period = (els.period.value || "").replaceAll('"','""');
+
+      const lines = [];
+      lines.push(header.map(x => `"${x}"`).join(","));
+
+      rows.forEach(r => {
+        lines.push([
+          `"${period}"`,
+          `"${fmt(totalCost, decimals)}"`,
+          `"${r.name}"`,
+          `"${fmt(r.prev, 2)}"`,
+          `"${fmt(r.curr, 2)}"`,
+          `"${r.hours}"`,
+          `"${r.pct}"`,
+          `"${r.pay}"`
+        ].join(","));
+      });
+
+      const csv = lines.join("\n");
+      const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `koinoxrista_${period || "periodos"}.csv`.replaceAll(" ", "_");
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+
+      URL.revokeObjectURL(url);
+    }
+
+    // Events
+    els.calcBtn.addEventListener("click", calculate);
+    els.addFloorBtn.addEventListener("click", () => {
+      els.floorsBody.appendChild(makeRow({}));
+      setStatus("Προστέθηκε όροφος — πάτα Υπολογισμός", "warn");
+      saveToStorage();
+    });
+    els.saveBtn.addEventListener("click", () => {
+      saveToStorage();
+      setStatus("Αποθηκεύτηκε", "ok");
+    });
+    els.exportBtn.addEventListener("click", () => {
+      // Αν δεν έχει γίνει υπολογισμός ακόμα, κάνε έναν
+      calculate();
+      exportCSV();
+    });
+    els.resetBtn.addEventListener("click", resetAll);
+
+    // Auto-save changes for top fields
+    [els.period, els.totalCost, els.fixedPct, els.roundTo, els.notes].forEach(el => {
+      el.addEventListener("input", () => {
+        setStatus("Έγινε αλλαγή — πάτα Υπολογισμός", "warn");
+        saveToStorage();
+      });
+      el.addEventListener("change", saveToStorage);
+    });
+
+    // Init
+    const loaded = loadFromStorage();
+    if (!loaded) {
+      seedDefaults();
+      setStatus("Έτοιμο — συμπλήρωσε μετρήσεις και πάτα Υπολογισμός", "warn");
+    }
+  </script>
+</body>
+</html>
